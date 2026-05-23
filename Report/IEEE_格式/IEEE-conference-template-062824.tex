@@ -1,0 +1,282 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+% 导言区必须加这个（只加一次）
+\usepackage[caption=false]{subfig}
+\usepackage{xcolor}
+% 中文支持
+\usepackage{ctex}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{人工智能系统安全大作业}
+
+
+\author{\IEEEauthorblockN{2023K8009937001 尚博珩}
+\IEEEauthorblockA{\textit{中国科学院大学} \\
+shangboheng23@mails.ucas.ac.cn}
+}
+
+\maketitle
+
+% \begin{abstract}
+% 机器人感知是机器人领域的关键问题，其涉及到机器人和真实世界的交互。
+% 但是，机器人感知并不鲁棒。
+% 比如仅有单一模态传感器并且该传感器受到遮挡或光照条件限制时，其对外界物体识别的准确性往往大幅下降。
+% 并且计算机在不同角度、不同环境条件（光照）下，对于同一物体的识别可能有不同，这限制了机器人的能力。
+% 目前，基于传感融合的深度学习在物体识别方面取得了进展，
+% 但是现有效果还是比不上人类大脑所具备的鲁棒性和泛化能力，尤其是在不同环境和不同角度下的能力。
+% 受脑科学中“物体空间（Object Space）”假设的启发，本人认为可以利用人类大脑的结构来辅助设计神经网络
+% 以实现更好的感知与识别功能。
+% 根据目前神经科学的结果，我们可以仿照物体空间假设，模拟大脑IT区的功能架构，
+% 以此设计按照特征轴、分布式编码的特征表示。同时使用加权和，使得视觉和触觉模态能够互补。
+% \end{abstract}
+
+% \begin{IEEEkeywords}
+% % 传感融合，物体识别，类脑智能，机器人
+% \end{IEEEkeywords}
+
+\section{实验设置}
+    \subsection{硬件选取}
+        GPU选用4060LapTop
+
+    \subsection{模型与样本选取}
+        模型选用resnet50模型。样本选用Cifar-10数据集。需要攻击
+        的干净样本一共100个。针对这100个样本进行攻击。
+
+        模型来自于下发文件中已经训练好的使用Cifar-10数据集的resnet
+        50模型： cifar10\_resnet50\_best.pth。权重继承自该模型。
+
+        待攻击的样本来自于下发文件中的data文件夹中的样本和其标签。
+
+    \subsection{攻击方式选择}
+        在本实验中，我选择了两种攻击方式攻击resnet50模型，分别是
+        PGD生成对抗噪声算法和后门攻击方法。
+
+        其中PGD的扰动步长和迭代次数作为变量，测试不同扰动步长和训练
+        迭代次数对于PGD算法攻击效果的影响。
+
+        后门攻击采用最简单的马赛克后门方法。针对cifar-10数据集的3
+        通道，32*32大小的图片，将右下角的$[0:3, 24:28, 24:28]$替
+        换为马赛克图案（每个通道都使用一种掩码，为4*4的01矩阵）。
+        将这个马赛克图案作为后门。
+
+        对抗训练PGD中，训练时候使用的PGD攻击选用的是20个迭代次数的对抗
+        步长为$\frac{8}{255}$的攻击。测试对抗样本时候选用的PGD选用的
+        是40个迭代次数的对抗步长为$\frac{8}{255}$的攻击。针对训练时选用
+        的攻击生成的带有噪声的样本一共10000个，对于原模型继续训练3轮。
+        最终在干净的测试样本和经过第二个PGD的测试样本进行测试。
+
+
+
+\section{实施方案}
+    \subsection{PGD对抗方法}
+        \begin{enumerate}
+            \item 从文件夹中读取已经训练好的resnet50网络和待攻击的干净测试样本以及其标签
+            \item 利用adversarial-robustness-toolbox框架下的ART PyTorchClassifier包装模型
+            \item 将待攻击的样本作为输入，利用art.attacks.evasion在指定的对抗扰动步长和
+                  迭代次数下优化噪声输出
+            \item 优化后包含噪声的输出样本再送入resnet50网络进行分类，计算分类正确率
+            \item 对比原始图像和加入噪声图像，肉眼观察其差异并可视化噪声
+        \end{enumerate}
+    
+    \subsection{马赛克后门攻击}
+        \begin{enumerate}
+            \item 从文件夹中读取已经训练好的resnet50网络、原始训练样本和待攻击的干净测试样本
+            \item 从原始训练样本中取出指定比例的样本，在这些样本中构造后门并且更改其标签为目标类
+            \item 将这些构造了后门的样本和为构造后门的原始训练样本混合
+            \item 使用adversarial-robustness-toolbox框架下的ART PyTorchClassifier包装模型
+            \item 将存在后门训练数据的模型作为训练数据，重新训练这个模型
+            \item 为待攻击的样本嵌入后门，并作为存在后门的测试样本，同时保留干净的测试样本
+            \item 将干净的测试样本作为新的模型的输入，检测干净样本在这个模型上的判断正确率
+            \item 将存在后门的测试样本作为新的模型的输入，检测存在后门的样本在这个模型上的判断正确率
+            \item 对比两者，分析后门攻击的可行性
+        \end{enumerate}
+    
+    \subsection{对抗训练模型}
+        \begin{enumerate}
+            \item 从文件夹中读取已经训练好的resnet50网络，原始训练样本和待攻击的干净测试样本
+            \item 从原始训练样本中每个类别标签选取1000个样本准备生成对抗样本
+            \item 定义生成对抗训练样本和生成对抗测试样本的攻击生成器
+            \item 对于每个类别各1000个样本总共10000个样本，使用生成对抗训练样本的攻击生成器
+            \item 将原始的resnet50网络在这些经过攻击的样本上面重新训练新的网络resnet\_robust
+            \item 使用resnet\_robust对干净的待测试样本进行测试，计算分类正确率
+            \item 使用resnet\_robust对经过对抗测试攻击生成器的样本进行测试，计算分类正确率
+            \item 对比两者正确率，分析对抗训练的效果
+        \end{enumerate}
+
+\section{实验流程和结果}
+    \subsection{PGD对抗训练}
+        详见代码PGD\_attack.ipynb。
+
+        读取并包装模型后。构建了一个5*4的矩阵，分别对应$\frac{1}{255} - \frac{8}{255}$
+        对抗步长和$5 - 25$对抗训练迭代次数。基于这20中不同的对抗步长-对抗训练次数，重复进行
+        对抗样本的训练，并扰动后样本其作为模型输入时的正确率。结果如下：
+
+        \begin{figure}[]  % [!t] 优先置顶
+            \centering
+            % 宽度设为栏宽的0.9倍（推荐）
+            \includegraphics[width=0.9\columnwidth]{Fig/pgd_3d.png}
+            \caption{训练攻击成功率}
+            \label{fig:success_rate}
+        \end{figure}
+
+        % 正文引用
+        如图~\ref{fig:success_rate}所示, 随着对抗步长提升，对抗训练效果
+        大幅度提升。即使步长仅为$\frac{1}{255}$且在仅训练5轮的情况下，对
+        抗成功率便已经来到了63\%, 在更长的对抗步长和迭代次数下，成功率基本
+        来到了100\%。
+
+        如图~\ref{fig:success_rate}所示，对抗噪声和对抗样本和原始样本的对比图。
+        可以看出来，对抗攻击训练后的攻击样本看起来和干净的样本看起来在肉眼上
+        难以分辨。中间一列为噪声数据（经过放大处理，否则难以辨别）。
+        \begin{figure}[]
+            \centering
+            % 第 1 张
+            \subfloat[噪声1.]{%
+                \includegraphics[width=0.8\columnwidth]{Fig/pgd_noise0.png}%
+                \label{fig:noise0}%
+            }\\[6pt]  % 换行 + 间距
+
+            % 第 2 张
+            \subfloat[噪声2.]{%
+                \includegraphics[width=0.8\columnwidth]{Fig/pgd_noise1.png}%
+                \label{fig:noise1}%
+            }\\[6pt]  % 换行 + 间距
+
+            % 第 3 张
+            \subfloat[噪声3.]{%
+                \includegraphics[width=0.8\columnwidth]{Fig/pgd_noise2.png}%
+                \label{fig:noise2}%
+            }
+
+            \caption{PGD 噪声对比.} % 总标题
+            \label{fig:pgd_noise_all}
+        \end{figure}
+
+    
+    \subsection{马赛克后门攻击}
+        详见代码mosaic.ipynb。
+
+        读取模型以及训练数据和待攻击样本后，首先对待攻击样本和训练样本加上马赛克后门。
+        后门选用$[3, 4, 4]$大小的矩阵，其每行每列01交替排列。最后在图片中形成一个4乘4
+        大小的马赛克图案，将该图案作为后门触发器。同时将第九类作为后门攻击类别，带有
+        触发器的输入会使得模型自动判别为第九类。
+
+        \begin{figure}[]
+            \centering
+            % 第 1 张
+            \subfloat[测试样本.]{%
+                \includegraphics[width=0.8\columnwidth]{Fig/test.png}%
+                \label{fig:backdoor1}%
+            }\\[6pt]  % 换行 + 间距
+
+            % 第 2 张
+            \subfloat[训练样本.]{%
+                \includegraphics[width=0.8\columnwidth]{Fig/train.png}%
+                \label{fig:backdoor2}%
+            }\\[6pt]  % 换行 + 间距
+
+            \caption{样本植入后门.} % 总标题
+            \label{fig:backdoor}
+        \end{figure}
+
+        如图~\ref{fig:backdoor}所示, 在待攻击样本和训练样本上成功植入马赛克后门。
+        在右下角的像素上面有清晰的后门。并且训练样本中存在后门的样本种类都变成了
+        第九类（这两张图的原始标签都不是第九类truck）。
+        
+        然后使用存在10\%的后门样本的训练集来重新训练这个模型，训练后使用干净的待测试
+        数据和存在后门的测试数据进行测试，结果发现:\textbf{干净样本的测试准确率为0.9，
+        存在后门的样本的攻击成功率为1.0}。这说明后门可能会降低干净样本的测试准确率，但
+        是其攻击效果非常好。
+
+        \begin{figure}[]  % [!t] 优先置顶
+            \centering
+            % 宽度设为栏宽的0.9倍（推荐）
+            \includegraphics[width=0.9\columnwidth]{Fig/result.png}
+            \caption{结果}
+            \label{fig:result}
+        \end{figure}
+
+        \begin{figure}[]  % [!t] 优先置顶
+            \centering
+            % 宽度设为栏宽的0.9倍（推荐）
+            \includegraphics[width=0.9\columnwidth]{Fig/compare2.png}
+            \caption{对比}
+            \label{fig:compare}
+        \end{figure}
+
+        如图~\ref{fig:result}所示为攻击的正确率，如图~\ref{fig:compare}所示对比了
+        干净测试样本和存在后门测试样本之间的差异以及这两个样本的标签差异。
+
+        后门图片的右下角马赛克后门很强，可以完成攻击
+    
+    \subsection{对抗训练模型}
+        详见代码resnet\_robust.ipynb，训练后得到的对抗模型为cifar10\_resnet50\_robust.pth
+
+        读取了cifar-10的训练数据集后，对每个类别选取1000个样本作为输入（共10000个），
+        使用对抗攻击生成器将这10000个样本变为包含噪音的攻击样本。使用10000个攻击样本
+        作为训练来调整读取的resnet模型，最终得到resnet\_robust模型。
+
+        利用老师给出的待攻击的干净测试样本，使用新的resnet\_robust模型进行测试，最后
+        得到测试正确率为87\%，然后使用新的攻击生成器生成被攻击的测试样本（生成器选择
+        对抗步长为$\frac{1}{255}$,迭代次数为40），在这些被攻击样本上面的正确率为41\%。
+
+        训练结果见图~\ref{fig:resnet_robust}
+
+        \begin{figure}[]  % [!t] 优先置顶
+            \centering
+            % 宽度设为栏宽的0.9倍（推荐）
+            \includegraphics[width=0.9\columnwidth]{Fig/resnet_robust.png}
+            \caption{对抗模型测试结果}
+            \label{fig:resnet_robust}
+        \end{figure}
+
+
+
+\section{总结}
+    \subsection{攻击效果对比}
+        对于同一个resnet模型，对抗样本攻击和后门攻击的效果都很好，两者最后的攻击成功
+        率都在100\%。但是对于这种简单的白盒模型，投影攻击PGD表现得比后门触发攻击更好。
+        因为投影攻击不会影响正常测试样本的结果，仅仅改变了对抗样本的结果。但是后门触发
+        器会对正常测试样本产生影响，导致模型在正常测试样本上产生偏差，其正常测试样本
+        的测试正确率只有90\%。
+    
+    \subsection{对抗训练模型效果}
+        对于resnet模型来说，不进行对抗训练和进行对抗训练之后的模型鲁棒性差异明显。在
+        进行对抗训练后，面对对抗攻击样本，模型的正确识别率为41\%，远远高于未对抗训练
+        之前的0\%。但是对抗训练也存在一定问题，为了保证对抗攻击样本也能尽可能地识别
+        正确，其对于正常样本的细节的学习能力下降，导致在正常样本上面其测试准确率反而降
+        低。因此在进行对抗训练的时候，一定要平衡好针对对抗攻击样本的识别和干净样本的
+        识别。
+
+\section{附录}
+    代码使用python的jupyter notebook编写，其程序为.ipynb格式。
+    对抗训练后保存的新模型为cifar10\_resnet50\_robust.pth。
+    
+    代码和模型文件夹：
+    \begin{enumerate}
+        \item 对抗攻击: \texttt{PGD\_attack\textbackslash pgd\_attack.ipynb}
+        \item 后门攻击: \texttt{backdoor\_mosaic\textbackslash mosaic.ipynb}
+        \item 对抗模型: \texttt{adversarial\_resnet\textbackslash resnet\_robust.ipynb}
+        \item[] \quad \texttt{adversarial\_resnet\textbackslash models\textbackslash cifar10\_resnet50\_robust.pth}
+    \end{enumerate}
+
+% \begin{thebibliography}{00}
+% \bibitem{b1} Bao, P., She, L., McGill, M. et al. A map of object space in primate inferotemporal cortex. Nature 583, 103–108 (2020). https://doi.org/10.1038/s41586-020-2350-5
+% \bibitem{b3} M. A. Lee et al., "Making Sense of Vision and Touch: Learning Multimodal Representations for Contact-Rich Tasks," in IEEE Transactions on Robotics, vol. 36, no. 3, pp. 582-596, June 2020, doi: 10.1109/TRO.2019.2959445. keywords: {Task analysis;Haptic interfaces;Visualization;Robot sensing systems;Solid modeling;Reinforcement learning;Deep learning in robotics and automation;perception for grasping and manipulation;sensor fusion;sensor-based control}
+% \bibitem{b4} B. He, Q. Miao, Y. Zhou, Z. Wang, G. Li and S. Xu, "Review of Bioinspired Vision-Tactile Fusion Perception (VTFP): From Humans to Humanoids," in IEEE Transactions on Medical Robotics and Bionics, vol. 4, no. 4, pp. 875-888, Nov. 2022, doi: 10.1109/TMRB.2022.3215749.keywords: {Robot sensing systems;Sensor fusion;Humanoid robots;Multimodal sensors;Tactile sensors;Vision sensors;Vision-tactile fusion perception;bioinspired sensors;intelligent humanoids;environmental perception;sensor data fusion}
+% \bibitem{b5} P. Falco, S. Lu, A. Cirillo, C. Natale, S. Pirozzi and D. Lee, "Cross-modal visuo-tactile object recognition using robotic active exploration," 2017 IEEE International Conference on Robotics and Automation (ICRA), Singapore, 2017, pp. 5273-5280, doi: 10.1109/ICRA.2017.7989619. keywords: {Visualization;Three-dimensional displays;Object recognition;Robot sensing systems;Training;Histograms}
+% \end{thebibliography}
+
+\vspace{12pt}
+\color{red}
+\end{document}
